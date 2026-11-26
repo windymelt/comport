@@ -114,7 +114,17 @@ object Comport {
       projectRoot: Option[String]
   ): Unit = {
     val worktreePath =
-      try os.proc("git", "rev-parse", "--show-toplevel").call().out.trim()
+      // XXX: destroyOnExit = false works around an os-lib 0.11.10 bug.
+      // spawn registers a shutdown hook and starts a monitor thread before
+      // the process starts. When git is not on PATH, Scala Native 0.5.13+
+      // throws IOException from start(), and both threads re-evaluate the
+      // lazy `proc`, retry spawning git and print uncaught stack traces.
+      // Remove this once os-lib registers the hook after a successful start.
+      try
+        os.proc("git", "rev-parse", "--show-toplevel")
+          .call(destroyOnExit = false)
+          .out
+          .trim()
       catch {
         case _ => {
           System.err.println("Error: not in a git repository")
