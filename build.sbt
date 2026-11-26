@@ -21,7 +21,14 @@ version := sys.env
 scalacOptions ++= Seq("-no-indent", "-Wunused:all")
 
 buildInfoPackage := "dev.capslock.comport"
-buildInfoKeys    := Seq[BuildInfoKey](name, version, scalaVersion, sbtVersion)
+// README.md is embedded so that `--agent-instructions` can print it.
+buildInfoKeys := Seq[BuildInfoKey](
+  name,
+  version,
+  scalaVersion,
+  sbtVersion,
+  BuildInfoKey.action("readme")(IO.read(baseDirectory.value / "README.md"))
+)
 
 libraryDependencies ++= Seq(
   "com.lihaoyi"   %% "mainargs"   % "0.7.8",

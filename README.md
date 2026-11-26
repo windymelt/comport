@@ -80,7 +80,12 @@ eval "$(comport)"
   --show                 Show allocation info on stderr
   --dotenv               Output in .env format without export
   --version              Print the version and exit
+  --agent-instructions   Print usage instructions for AI agents (this README)
+                         and exit
 ```
+
+AI coding agents can run `comport --agent-instructions` to read this README
+from the binary itself.
 
 `--version` reports the release tag the binary was built from:
 
