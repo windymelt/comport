@@ -9,3 +9,7 @@ project/project/
 
 /comport
 /Comport
+
+# Metals / Bloop
+.bloop/
+project/metals.sbt

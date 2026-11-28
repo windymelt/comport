@@ -7,7 +7,7 @@ ThisBuild / scalafmtOnCompile := true
 
 name         := "comport"
 organization := "dev.capslock"
-scalaVersion := "3.8.2"
+scalaVersion := "3.10.1"
 
 // Release builds set COMPORT_VERSION from the git tag (see release.yml).
 // Local builds report a placeholder so `--version` never claims a release.
@@ -21,11 +21,18 @@ version := sys.env
 scalacOptions ++= Seq("-no-indent", "-Wunused:all")
 
 buildInfoPackage := "dev.capslock.comport"
-buildInfoKeys    := Seq[BuildInfoKey](name, version, scalaVersion, sbtVersion)
+// README.md is embedded so that `--agent-instructions` can print it.
+buildInfoKeys := Seq[BuildInfoKey](
+  name,
+  version,
+  scalaVersion,
+  sbtVersion,
+  BuildInfoKey.action("readme")(IO.read(baseDirectory.value / "README.md"))
+)
 
 libraryDependencies ++= Seq(
   "com.lihaoyi"   %% "mainargs"   % "0.7.8",
-  "com.lihaoyi"   %% "os-lib"     % "0.11.8",
+  "com.lihaoyi"   %% "os-lib"     % "0.11.10",
   "org.virtuslab" %% "scala-yaml" % "0.3.3"
 )
 
