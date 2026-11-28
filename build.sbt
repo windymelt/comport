@@ -7,7 +7,7 @@ ThisBuild / scalafmtOnCompile := true
 
 name         := "comport"
 organization := "dev.capslock"
-scalaVersion := "3.8.2"
+scalaVersion := "3.8.4"
 
 // Release builds set COMPORT_VERSION from the git tag (see release.yml).
 // Local builds report a placeholder so `--version` never claims a release.
