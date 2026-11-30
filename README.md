@@ -43,7 +43,7 @@ curl -sLO https://github.com/windymelt/comport/releases/latest/download/checksum
 sha256sum --check --ignore-missing checksums.txt
 
 # Confirm the binary came from this repository's release workflow
-gh attestation verify comport-0.1.0-x86_64-linux --repo windymelt/comport
+gh attestation verify comport-0.1.1-x86_64-linux --repo windymelt/comport
 ```
 
 ### Build from source
@@ -91,7 +91,7 @@ from the binary itself.
 
 ```sh
 $ comport --version
-comport 0.1.0
+comport 0.1.1
 ```
 
 Binaries built locally with `./build.sh` report `0.0.0-SNAPSHOT` unless
