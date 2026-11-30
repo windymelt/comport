@@ -1,34 +1,38 @@
 # リリース手順
 
-`v*`タグをpushすると、`.github/workflows/release.yml`が4ターゲットのバイナリをビルドし、GitHub Releaseを公開する。このリポジトリはimmutable releaseを有効にしている。公開したReleaseのタグと添付ファイルは変更できず、Releaseを削除しても同じタグ名は再利用できない。タグをpushする前に、以下の手順を順に確認すること。
+`v*`タグをpushすると、`.github/workflows/release.yml`が4ターゲットのバイナリをビルドし、GitHub Releaseを公開します。このリポジトリではimmutable releaseを有効にしています。公開したReleaseのタグと添付ファイルは変更できません。Releaseを削除しても、同じタグ名は使えません。リリースするときは、以下の手順を上から順に進めてください。
 
-以下の例では、リリースするバージョンを`X.Y.Z`、前回のバージョンを`A.B.C`とする。
+以下の例では、リリースするバージョンを`X.Y.Z`、前回のバージョンを`A.B.C`と書きます。
 
 ## 1. READMEのバージョン表記を更新する
 
-READMEは`--agent-instructions`用にバイナリへ埋め込まれる。タグを付ける前に、READMEに書かれた例のバージョンを更新しておく。
+READMEはビルド時にバイナリへ埋め込まれ、`--agent-instructions`で出力されます。タグを付ける前に、READMEの例に書かれた前回のバージョンを探してください。
 
 ```sh
 grep -n 'A\.B\.C' README.md
 ```
 
-対象は、`gh attestation verify`の例のファイル名と、`comport --version`の出力例である。更新したらPRを作り、CIが通ってからマージする。
+`gh attestation verify`の例のファイル名と、`comport --version`の出力例が見つかります。どちらも`X.Y.Z`に書き換えてPRを作り、CIが通ったらマージしてください。
 
 ## 2. タグを付ける前に確認する
+
+mainの最新の状態を取得し、先頭のコミットを表示します。
 
 ```sh
 git fetch origin
 git log --oneline -1 origin/main
 ```
 
-`origin/main`の先頭が、手順1のPRのマージコミットであることを確かめる。
+表示されたコミットが手順1のPRのマージコミットであることを確認してください。
 
-タグには署名を付ける。taggerと署名鍵が意図したものかを確かめる。
+続いて、タグに記録される名前とメールアドレス、署名鍵の設定を表示します。
 
 ```sh
 git var GIT_COMMITTER_IDENT
 git config --show-origin user.signingkey
 ```
+
+表示された値がリリースに使う名前、メールアドレス、署名鍵と一致することを確認してください。
 
 ## 3. タグを付けてpushする
 
@@ -38,9 +42,11 @@ git cat-file tag vX.Y.Z
 git push origin vX.Y.Z
 ```
 
-`git cat-file`の出力で、対象のコミット、tagger、`BEGIN PGP SIGNATURE`を確認してからpushする。pushした時点でReleaseワークフローが始まる。
+pushする前に、`git cat-file`の出力で3点を確認してください。対象のコミット、taggerの名前とメールアドレス、`BEGIN PGP SIGNATURE`の行です。タグをpushすると、Releaseワークフローが始まります。
 
 ## 4. 公開されたリリースを検証する
+
+ワークフローの完了を待ち、Releaseのimmutable設定を表示します。
 
 ```sh
 gh run list --workflow release.yml --limit 1
@@ -48,7 +54,7 @@ gh run watch <run-id> --exit-status
 gh api repos/windymelt/comport/releases/tags/vX.Y.Z -q '.immutable'
 ```
 
-ワークフローが成功したら、バイナリを1つダウンロードして検証する。
+`true`が表示されたら、バイナリを1つダウンロードして検証してください。
 
 ```sh
 gh release download vX.Y.Z -R windymelt/comport -p checksums.txt -p comport-X.Y.Z-x86_64-linux
@@ -58,4 +64,4 @@ chmod +x comport-X.Y.Z-x86_64-linux
 ./comport-X.Y.Z-x86_64-linux --version
 ```
 
-`--version`が`comport X.Y.Z`を出力すれば完了である。
+各コマンドがエラーなく終わり、`--version`が`comport X.Y.Z`を出力すれば、リリースは完了です。
