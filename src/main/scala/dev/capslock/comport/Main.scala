@@ -185,14 +185,24 @@ val BaseName = "BASE"
 def envName(name: String): String =
   name.toUpperCase.replaceAll("[^A-Z0-9_]", "_")
 
+/** A name that shells accept as a variable name. */
+private val ShellName = "[A-Za-z_][A-Za-z0-9_]*"
+
+/** Allocates one port to each service and then one to each of `extras`, in that
+  * order. Services are exported as `<prefix>_<NAME>`, extras under their own
+  * names.
+  */
 def allocate(
     path: String,
     prefix: String,
     names: List[String],
     base: Int,
-    range: Int
+    range: Int,
+    extras: List[String] = Nil
 ): Either[String, Allocation] = {
-  val numServices = names.length
+  val baseVar = s"${prefix}_$BaseName"
+  val portVars = names.map(name => s"${prefix}_${envName(name)}") ++ extras
+  val numPorts = portVars.length
   val collisions = names
     .groupBy(envName)
     .collect {
@@ -201,30 +211,40 @@ def allocate(
     }
     .toList
     .sorted
+  val invalidExtras = extras.filterNot(_.matches(ShellName))
+  val extraCollisions =
+    extras.filter(e => (baseVar :: portVars).count(_ == e) > 1).distinct.sorted
+  val portUsers = if extras.isEmpty then "services" else "services and extras"
   val lastPort = base.toLong + range - 1
   // Every variable is named `<prefix>_<suffix>`, so the prefix must keep that
   // a valid shell name.
-  if !s"${prefix}_$BaseName".matches("[A-Za-z_][A-Za-z0-9_]*") then Left(
+  if !baseVar.matches(ShellName) then Left(
     s"--prefix must contain only A-Z, a-z, 0-9 and _ and must not start with a digit (got \"$prefix\")"
   )
-  else if numServices == 0 then Left("no services to allocate ports for")
+  else if names.isEmpty then Left("no services to allocate ports for")
   else if collisions.nonEmpty then Left(
     s"service names map to the same variable ($BaseName is reserved for the base port): ${collisions.mkString("; ")}"
   )
+  else if invalidExtras.nonEmpty then Left(
+    s"--extra names must contain only A-Z, a-z, 0-9 and _ and must not start with a digit (got ${invalidExtras.mkString(", ")})"
+  )
+  else if extraCollisions.nonEmpty then Left(
+    s"--extra names are repeated or used by the service variables: ${extraCollisions.mkString(", ")}"
+  )
   else if base < 1 then Left(s"--base must be at least 1 (got $base)")
-  else if range < numServices then Left(
-    s"--range ($range) must be at least the number of services ($numServices)"
+  else if range < numPorts then Left(
+    s"--range ($range) must be at least the number of $portUsers ($numPorts)"
   )
   else if lastPort > MaxPort then Left(
     s"port range $base - $lastPort exceeds $MaxPort"
   )
   else {
     val hash = fnv1a64(path)
-    val slotCount = range / numServices
+    val slotCount = range / numPorts
     val slot = math.abs(hash % slotCount).toInt
-    val basePort = base + slot * numServices
-    val ports = (s"${prefix}_$BaseName" -> basePort) :: names.zipWithIndex
-      .map((name, i) => (s"${prefix}_${envName(name)}", basePort + i))
+    val basePort = base + slot * numPorts
+    val ports = (baseVar -> basePort) :: portVars.zipWithIndex
+      .map((name, i) => (name, basePort + i))
     Right(Allocation(basePort, ports, slotCount, slot))
   }
 }
@@ -242,6 +262,10 @@ object Comport {
         "Service names (comma-separated). Overrides compose file auto-detection when specified"
       )
       names: String = "",
+      @arg(doc =
+        "Extra variable names (comma-separated), each given a port after the services. Exported as given, without the prefix"
+      )
+      extra: String = "",
       @arg(doc = "Environment variable prefix")
       prefix: String = "PORT",
       @arg(doc = "Start of the port range")
@@ -296,11 +320,14 @@ object Comport {
       .map(resolveProjectRoot(_, os.pwd).fold(fail, identity))
       .getOrElse(worktreeRoot)
 
+    def splitList(s: String): List[String] =
+      s.split(",").toList.map(_.trim).filter(_.nonEmpty)
+
     // Resolve service names: --names > compose auto-detection > numServices
     val resolvedNames: List[String] =
       if (names.nonEmpty) {
         // Explicit specification takes highest priority
-        names.split(",").toList.map(_.trim).filter(_.nonEmpty)
+        splitList(names)
       } else {
         detectServices(searchRoot) match {
           case Some(Right(detected)) => {
@@ -314,10 +341,15 @@ object Comport {
         }
       }
 
-    val alloc = allocate(worktreePath, prefix, resolvedNames, base, range)
-      .fold(fail, identity)
+    val extras = splitList(extra)
+    val alloc =
+      allocate(worktreePath, prefix, resolvedNames, base, range, extras)
+        .fold(fail, identity)
+    val rangeEnd = alloc.ports.lastOption.fold(alloc.basePort)(_._2)
 
     val pfx = if dotenv.value then "" else "export "
+    val extrasLine =
+      if extras.isEmpty then "" else s"\nextras       : ${extras.length}"
     alloc.ports.foreach((name, port) => println(s"$pfx$name=$port"))
     if show.value then System.err.println(
       s"""|--- worktree-ports ---
@@ -326,8 +358,8 @@ object Comport {
           |hash         : ${fnv1a64(worktreePath)}
           |slot         : ${alloc.slot} / ${alloc.slotCount}
           |base port    : ${alloc.basePort}
-          |services     : ${resolvedNames.length}
-          |range        : ${alloc.basePort} - ${alloc.basePort + resolvedNames.length - 1}
+          |services     : ${resolvedNames.length}$extrasLine
+          |range        : ${alloc.basePort} - $rangeEnd
           |----------------------""".stripMargin
     )
   }
