@@ -8,12 +8,8 @@
 # `comport --version` prints.
 
 set -eux
-set pipefail
 
-LINKFLAGS=${LINKFLAGS:-}
 SBT_LAUNCH=${SBT_LAUNCH:-sbt}
-
-export LINKFLAGS
 
 # --server forces the JVM launcher and skips sbtn (the thin native client).
 # sbt 2's sbtn is glibc-linked and does not run on Alpine/musl.
