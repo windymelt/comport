@@ -43,7 +43,7 @@ curl -sLO https://github.com/windymelt/comport/releases/latest/download/checksum
 sha256sum --check --ignore-missing checksums.txt
 
 # Confirm the binary came from this repository's release workflow
-gh attestation verify comport-0.1.0-x86_64-linux --repo windymelt/comport
+gh attestation verify comport-0.1.1-x86_64-linux --repo windymelt/comport
 ```
 
 ### Build from source
@@ -80,13 +80,18 @@ eval "$(comport)"
   --show                 Show allocation info on stderr
   --dotenv               Output in .env format without export
   --version              Print the version and exit
+  --agent-instructions   Print usage instructions for AI agents (this README)
+                         and exit
 ```
+
+AI coding agents can run `comport --agent-instructions` to read this README
+from the binary itself.
 
 `--version` reports the release tag the binary was built from:
 
 ```sh
 $ comport --version
-comport 0.1.0
+comport 0.1.1
 ```
 
 Binaries built locally with `./build.sh` report `0.0.0-SNAPSHOT` unless
