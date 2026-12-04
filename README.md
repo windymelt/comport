@@ -17,17 +17,26 @@ Each name becomes a variable `<PREFIX>_<NAME>`: the name is upper-cased and
 every character other than `A-Z`, `0-9` and `_` is replaced with `_`, so a
 service `my-app` is exported as `PORT_MY_APP`.
 
+`--extra` adds variables with names of your choice, such as `PORT` for a
+server that runs outside compose. They get the ports after the services, in
+the order given, and are exported as given, without the prefix. Ports are
+assigned in slots of the number of services plus extras, so adding or removing
+an extra, like adding or removing a service, changes every port of the
+worktree.
+
 `comport` exits with status 1 and an `Error:` message on stderr when it runs
 outside a git repository, when there are no service names, when two names map
 to the same variable or a name maps to `BASE` (reserved for `<PREFIX>_BASE`),
 when `--prefix` would make an invalid variable name (it may contain only
-`A-Z`, `a-z`, `0-9` and `_` and must not start with a digit), when
-`--project-root` is not an existing directory or has more `..` segments than
-parent directories, when writing to stdout fails, or when the port range is
-invalid: `--base` must be at least 1, `--range` at least the number of
-services, and the last port of the range (`--base` + `--range` - 1) at most
-65535. A compose file that exists but cannot be read or parsed, or has no
-services, is reported on stderr, and `--num-services` is used instead.
+`A-Z`, `a-z`, `0-9` and `_` and must not start with a digit), when an
+`--extra` name is not a valid variable name by the same rule, is repeated, or
+is also a service variable or `<PREFIX>_BASE`, when `--project-root` is not an
+existing directory or has more `..` segments than parent directories, when
+writing to stdout fails, or when the port range is invalid: `--base` must be
+at least 1, `--range` at least the number of services plus extras, and the
+last port of the range (`--base` + `--range` - 1) at most 65535. A compose
+file that exists but cannot be read or parsed, or has no services, is reported
+on stderr, and `--num-services` is used instead.
 
 ## Installation
 
@@ -100,6 +109,9 @@ eval "$(comport)"
                          and no compose file is found). Default: 1
   --names <string>       Service names (comma-separated). Overrides compose file
                          auto-detection when specified
+  --extra <string>       Extra variable names (comma-separated), each given a
+                         port after the services. Exported as given, without
+                         the prefix
   --prefix <string>      Environment variable prefix. Default: PORT
   --base <int>           Start of the port range. Default: 10000
   --range <int>          Width of the port range. Default: 50000
@@ -146,6 +158,20 @@ export SVC_BASE=28430
 export SVC_API=28430
 export SVC_WORKER=28431
 export SVC_REDIS=28432
+```
+
+#### Extra variables for servers outside compose
+
+For a Rails server and a Vite dev server running on the host next to the
+`web` and `db` services:
+
+```sh
+$ comport --extra PORT,VITE_RUBY_PORT
+export PORT_BASE=21436
+export PORT_DB=21436
+export PORT_WEB=21437
+export PORT=21438
+export VITE_RUBY_PORT=21439
 ```
 
 #### .env file output

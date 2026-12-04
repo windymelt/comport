@@ -9,7 +9,10 @@ class MainSuite extends munit.FunSuite {
 
   test("allocate rejects input that leaves no valid port range") {
     assert(allocate("/repo", "P", Nil, 10000, 50000).isLeft)
-    assert(allocate("/repo", "P", List("a", "b"), 10000, 1).isLeft)
+    assertEquals(
+      allocate("/repo", "P", List("a", "b"), 10000, 1),
+      Left("--range (1) must be at least the number of services (2)")
+    )
     assert(allocate("/repo", "P", List("a"), 0, 100).isLeft)
     assert(allocate("/repo", "P", List("a"), 60000, 50000).isLeft)
     assert(allocate("/repo", "P", List("a"), Int.MaxValue, 1).isLeft)
@@ -42,6 +45,44 @@ class MainSuite extends munit.FunSuite {
         a.ports.map(_._2) == List(a.basePort, a.basePort, a.basePort + 1)
       )
     assertEquals(ports, Right(true))
+  }
+
+  test(
+    "allocate gives extras the ports after the services, under their names"
+  ) {
+    val alloc = allocate(
+      "/repo",
+      "P",
+      List("web", "db"),
+      10000,
+      50000,
+      List("PORT", "VITE_RUBY_PORT")
+    )
+    assertEquals(
+      alloc.map(a => a.ports.map((n, p) => (n, p - a.basePort))),
+      Right(
+        List(
+          "P_BASE" -> 0,
+          "P_WEB" -> 0,
+          "P_DB" -> 1,
+          "PORT" -> 2,
+          "VITE_RUBY_PORT" -> 3
+        )
+      )
+    )
+    assertEquals(alloc.map(_.slotCount), Right(50000 / 4))
+  }
+
+  test("allocate rejects extras that are invalid or repeat a variable") {
+    def extrasOk(extras: String*): Boolean =
+      allocate("/repo", "P", List("web"), 10000, 50000, extras.toList).isRight
+    assert(extrasOk("vite_port", "_X"))
+    assert(!extrasOk("VITE-PORT"))
+    assert(!extrasOk("1X"))
+    assert(!extrasOk("PORT", "PORT"))
+    assert(!extrasOk("P_WEB"))
+    assert(!extrasOk("P_BASE"))
+    assert(allocate("/repo", "P", List("a"), 10000, 1, List("X")).isLeft)
   }
 
   test("resolveProjectRoot accepts only existing directories") {
