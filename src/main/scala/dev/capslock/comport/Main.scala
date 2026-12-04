@@ -41,33 +41,51 @@ def prepareComposeText(text: String): String =
   * indentation digit.
   */
 private val BlockScalarHeader =
-  "(?m)^([ ]*(?:-[ ]+)*)([^\\s#][^#\\n]*?:[ \\t]+)?([|>][-+]?)([1-9])([-+]?[ \\t]*(?:#.*)?)$".r
+  "([ ]*(?:-[ ]+)*)([^\\s#][^#\\n]*?:[ \\t]+)?([|>][-+]?)([1-9])([-+]?[ \\t]*(?:#.*)?)".r
 
 /** YAML counts a block scalar's indentation indicator from the indentation of
   * its parent node (the key's column, or the `-` of a sequence entry), but
   * scala-yaml 0.3.3 counts it from column 0, so the scalar swallows the
   * following keys, such as the next service. This adds the parent's column to
-  * the indicator. scala-yaml reads only one digit, so a sum above 9 drops the
-  * indicator instead, leaving the indentation to be detected from the first
-  * line.
+  * the indicator. scala-yaml reads only one digit, so when the sum is above 9
+  * the scalar is replaced with `""` and its lines, those indented by at least
+  * the sum and blank ones, are removed. Only service names are read, so the
+  * scalar's text does not matter.
   */
-def absoluteIndentationIndicators(text: String): String =
-  BlockScalarHeader.replaceAllIn(
-    text,
-    m => {
-      val lead = m.group(1)
-      val key = Option(m.group(2))
-      val parent =
-        if key.isDefined then Some(lead.length)
-        else Some(lead.lastIndexOf('-')).filter(_ >= 0)
-      val replaced = parent.fold(m.matched) { column =>
-        val indent = column + m.group(4).toInt
-        lead + key.getOrElse("") + m.group(3) +
-          (if indent <= 9 then indent.toString else "") + m.group(5)
-      }
-      scala.util.matching.Regex.quoteReplacement(replaced)
+def absoluteIndentationIndicators(text: String): String = {
+  // Inside a removed scalar, `skip` holds its indentation.
+  val (lines, _) = text
+    .split("\n", -1)
+    .foldLeft((Vector.empty[String], Option.empty[Int])) {
+      case ((out, skip), line) =>
+        val body = line.stripSuffix("\r")
+        val cr = line.drop(body.length)
+        if skip.exists(indent =>
+          body.isBlank || body.takeWhile(_ == ' ').length >= indent
+        )
+        then (out, skip)
+        else
+          body match {
+            case BlockScalarHeader(lead, keyOrNull, style, digit, rest) =>
+              val key = Option(keyOrNull)
+              val parent =
+                if key.isDefined then Some(lead.length)
+                else Some(lead.lastIndexOf('-')).filter(_ >= 0)
+              parent.map(_ + digit.toInt) match {
+                case Some(indent) if indent <= 9 =>
+                  (
+                    out :+ s"$lead${key.getOrElse("")}$style$indent$rest$cr",
+                    None
+                  )
+                case Some(indent) =>
+                  (out :+ s"$lead${key.getOrElse("")}\"\"$cr", Some(indent))
+                case None => (out :+ line, None)
+              }
+            case _ => (out :+ line, None)
+          }
     }
-  )
+  lines.mkString("\n")
+}
 
 /** Compose file names in the order they are looked for. */
 private val ComposeFileNames: List[String] = List(
@@ -101,17 +119,24 @@ def detectServices(root: os.Path): Option[Either[String, List[String]]] =
 
 /** Entries of a YAML mapping with scalar keys, the YAML merge key `<<` replaced
   * by the entries of the mapping or mappings it merges, as Compose does
-  * (scala-yaml 0.3.3 keeps `<<` as an ordinary key). Any other node has none.
+  * (scala-yaml 0.3.3 keeps `<<` as an ordinary key). A key written in the
+  * mapping wins over a merged one, and of the merged mappings the first listed
+  * wins. Any other node has none.
   */
 def mappingEntries(node: Node): List[(String, Node)] = node match {
   case Node.MappingNode(mappings, _) =>
-    mappings.toList.flatMap {
-      case (Node.ScalarNode("<<", _), Node.SequenceNode(merged, _)) =>
-        merged.toList.flatMap(mappingEntries)
-      case (Node.ScalarNode("<<", _), merged) => mappingEntries(merged)
-      case (Node.ScalarNode(key, _), value)   => List(key -> value)
-      case _                                  => Nil
+    val (merges, own) = mappings.toList.partition {
+      case (Node.ScalarNode("<<", _), _) => true
+      case _                             => false
     }
+    val merged = merges.flatMap {
+      case (_, Node.SequenceNode(sources, _)) =>
+        sources.toList.flatMap(mappingEntries)
+      case (_, source) => mappingEntries(source)
+    }
+    (own.collect { case (Node.ScalarNode(key, _), value) =>
+      key -> value
+    } ++ merged).distinctBy(_._1)
   case _ => Nil
 }
 

@@ -105,6 +105,41 @@ class MainSuite extends munit.FunSuite {
         ),
         Some(Right(List("db", "web")))
       )
+      // 8 + 2 = 10 does not fit scala-yaml's single digit.
+      assertEquals(
+        services(
+          "services:\n  web:\n    deploy:\n      labels:\n        x: |2\n            a\n\n          b\n        y: 1\n  db:\n    image: b\n"
+        ),
+        Some(Right(List("db", "web")))
+      )
+      assertEquals(
+        services(
+          "services:\n  web:\n    deploy:\n      labels:\n        - |8\r\n                a\r\n  db:\r\n    image: b\r\n"
+        ),
+        Some(Right(List("db", "web")))
+      )
+    } finally os.remove.all(root)
+  }
+
+  test("detectServices lets written keys override merged ones") {
+    val root = os.temp.dir()
+    def services(text: String): Option[Either[String, List[String]]] = {
+      os.write.over(root / "compose.yaml", text)
+      detectServices(root)
+    }
+    try {
+      assertEquals(
+        services(
+          "x-d: &d\n  services:\n    old: {}\n<<: *d\nservices:\n  web: {}\n"
+        ),
+        Some(Right(List("web")))
+      )
+      assertEquals(
+        services(
+          "x-a: &a\n  services:\n    a1: {}\nx-b: &b\n  services:\n    b1: {}\n<<: [*a, *b]\n"
+        ),
+        Some(Right(List("a1")))
+      )
     } finally os.remove.all(root)
   }
 
