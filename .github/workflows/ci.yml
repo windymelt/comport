@@ -5,6 +5,12 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # release.yml runs the same checks and builds with its tag as the version.
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        default: ""
 
 jobs:
   compile:
@@ -20,44 +26,22 @@ jobs:
       # コンパイルを伴うため、その後の compile は追加コストがほぼない。
       # sbtn (thin client) は argv を 1 本の文字列に連結するため引数付きの
       # タスクをクォートで区切れない。`;` 区切りの単一コマンドとして渡す。
-      - name: Lint and compile
-        run: sbt "scalafmtCheckAll; scalafmtSbtCheck; scalafixAll --check; compile"
+      - name: Lint, compile and test
+        run: sbt "scalafmtCheckAll; scalafmtSbtCheck; scalafixAll --check; compile; test"
 
-  build-linux:
-    if: github.event_name == 'push' || github.event_name == 'pull_request'
+  build:
     needs: compile
+    # The name keeps the check names that the main branch ruleset requires.
+    name: ${{ matrix.job }} (${{ matrix.runner }}, ${{ matrix.target }})
     strategy:
+      fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-latest
-            target: x86_64-linux
-          - runner: ubuntu-24.04-arm
-            target: aarch64-linux
+          - { job: build-linux, runner: ubuntu-latest, target: x86_64-linux, script: ./build-with-container.sh }
+          - { job: build-linux, runner: ubuntu-24.04-arm, target: aarch64-linux, script: ./build-with-container.sh }
+          - { job: build-macos, runner: macos-26-intel, target: x86_64-macos, script: ./build.sh }
+          - { job: build-macos, runner: macos-latest, target: aarch64-macos, script: ./build.sh }
     runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Build in Alpine container
-        run: |
-          ./build-with-container.sh
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: comport-${{ matrix.target }}
-          path: comport
-
-  build-macos:
-    if: github.event_name == 'push' || github.event_name == 'pull_request'
-    needs: compile
-    strategy:
-      matrix:
-        include:
-          - os: macos-26-intel
-            target: x86_64-macos
-          - os: macos-latest
-            target: aarch64-macos
-    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -67,8 +51,10 @@ jobs:
       - uses: sbt/setup-sbt@7e114eae4f32ec3f93c851c2793376a77f384409 # v1.5.15
 
       - name: Build native binary
-        run: |
-          ./build.sh
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+          COMPORT_VERSION: ${{ inputs.version }}
+        run: ${{ matrix.script }}
 
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
