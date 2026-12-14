@@ -52,7 +52,7 @@ libraryDependencies ++= Seq(
   "com.lihaoyi"   %% "mainargs"   % "0.7.8",
   "com.lihaoyi"   %% "os-lib"     % "0.11.10",
   "org.virtuslab" %% "scala-yaml" % "0.3.3",
-  "org.scalameta" %% "munit"      % "1.3.5" % Test
+  "org.scalameta" %% "munit"      % "1.3.6" % Test
 )
 
 nativeConfig ~= { cfg =>
